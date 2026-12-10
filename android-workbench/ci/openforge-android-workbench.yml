@@ -1,17 +1,20 @@
-# OpenForge Workbench — Android CI build (v1.2.0).
+# OpenForge Workbench — Android CI build (v1.2.1).
 #
 # How to install: copy this file to .github/workflows/openforge-android.yml
 # in Etienne0101-lab/OpenForge-Workbench- (the Muse GitHub App cannot write
-# .github/workflows/ itself — it returns 403 — so this file lives in the
-# android-workbench/ci/ folder on the android branch until you paste it in).
+# .github/workflows/ itself — it returns 403 — so it must be added as the
+# repo owner, e.g. through the GitHub website). It builds on every push to
+# the android branch that touches android-workbench/**.
 #
 # What it does: builds the native Kotlin app in android-workbench/ with
-# Gradle (JDK 17 — this is a native Kotlin project, NOT Capacitor, so the
-# Java 21 rule for Capacitor 7 does not apply here). It installs the
-# Android SDK command-line tools 17093898 manually instead of using the
-# setup-android action, which has failed with obsolete-tools errors.
-# Debug APK is built on every push to the android branch; a signed release
-# APK + AAB are built only when the SIGNING_* secrets exist.
+# a real Gradle/AGP build (JDK 17 — this is a native Kotlin project, NOT
+# Capacitor, so the Java 21 rule for Capacitor 7 does not apply here).
+# The Android SDK command-line tools 17093898 are installed manually
+# into the workspace (not via the setup-android action, which has failed
+# with obsolete-tools errors), and Gradle 8.7 is bootstrapped because
+# there is no gradle wrapper jar in the repo.
+# Debug APK is built on every run; a signed release APK + AAB are built
+# only when the SIGNING_* secrets exist.
 #
 # Secrets (repo Settings → Secrets and variables → Actions):
 #   SIGNING_KEY_STORE_PATH, SIGNING_KEY_STORE_PASSWORD,
@@ -45,14 +48,16 @@ jobs:
 
       - name: Install Android SDK command-line tools 17093898
         run: |
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          cd "$ANDROID_HOME/cmdline-tools"
+          mkdir -p "$GITHUB_WORKSPACE/android-sdk/cmdline-tools"
+          cd "$GITHUB_WORKSPACE/android-sdk/cmdline-tools"
           curl -sSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
           unzip -q cmdline-tools.zip
           mv cmdline-tools latest
           rm cmdline-tools.zip
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$GITHUB_WORKSPACE/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$GITHUB_WORKSPACE/android-sdk" >> "$GITHUB_ENV"
+          yes | "$GITHUB_WORKSPACE/android-sdk/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$GITHUB_WORKSPACE/android-sdk/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install Gradle 8.7 (no wrapper jar in repo)
         run: |
@@ -64,7 +69,7 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Build release APK and AAB (only with signing secrets)
-        if: env.SIGNING_KEY_STORE_PATH != ''
+        if: ${{ secrets.SIGNING_KEY_STORE_PATH != '' }}
         env:
           SIGNING_KEY_STORE_PATH: ${{ secrets.SIGNING_KEY_STORE_PATH }}
           SIGNING_KEY_STORE_PASSWORD: ${{ secrets.SIGNING_KEY_STORE_PASSWORD }}
