@@ -34,6 +34,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # GitHub does not allow `secrets` in an `if:` expression (run #2
+    # failed validation on exactly that). The secret is exported as a
+    # job env var instead, and the step gates on the env var.
+    env:
+      SIGNING_KEY_STORE_PATH: ${{ secrets.SIGNING_KEY_STORE_PATH }}
     defaults:
       run:
         working-directory: android-workbench
@@ -69,9 +74,8 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Build release APK and AAB (only with signing secrets)
-        if: ${{ secrets.SIGNING_KEY_STORE_PATH != '' }}
+        if: env.SIGNING_KEY_STORE_PATH != ''
         env:
-          SIGNING_KEY_STORE_PATH: ${{ secrets.SIGNING_KEY_STORE_PATH }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_KEY_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
