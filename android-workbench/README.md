@@ -12,7 +12,12 @@ on every push to this branch touching `android-workbench/`.
 Run #2 failed on workflow validation (`secrets` in an `if:`); fixed
 by gating the release step on a job env var instead. Run #4 failed
 on Maven Central 429s; fixed with Google's mirror first, Gradle
-caching, and build retries.
+caching, and build retries. Run #6 (commit 3c63483) SUCCEEDED in
+2m 12s — first standard Gradle build, artifact app-debug.apk
+(8,741,624 bytes, v1.2.1 / versionCode 4). Note: the CI runner
+generates its own debug keystore, so the Gradle APK's signing key
+differs from the manual builds' key — uninstall any existing
+com.openforge.workbench before installing the Gradle build.
 
 v1.2.0 would not install on the Galaxy S24: it passed the security
 scan, then the installer said "App not installed". Investigation
