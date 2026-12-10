@@ -83,21 +83,5 @@ class Workspace(private val context: Context, private val settings: SettingsStor
         return File(projectDir(), clean)
     }
 }
-
-/** Parse ```openforge:file <path> ... ``` blocks out of a model reply. */
-object ChangeSetParser {
-    fun parse(reply: String): Pair<List<ChangeProposal>, String> {
-        val proposals = mutableListOf<ChangeProposal>()
-        val regex = Regex("```openforge:file\\s+([^\\n`]+)\\n([\\s\\S]*?)```")
-        for (match in regex.findAll(reply)) {
-            val path = match.groupValues[1].trim()
-            val content = match.groupValues[2]
-            if (path.isNotEmpty() && !path.contains("..")) {
-                proposals.add(ChangeProposal(path, content))
-            }
-        }
-        // The readable part of the reply, without the file blocks.
-        val prose = regex.replace(reply, "").trim()
-        return proposals to prose
-    }
-}
+// ChangeSetParser lives in its own pure file now (data/ChangeSet.kt) so
+// the change-set protocol can be unit-tested on the JVM without Android.

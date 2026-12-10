@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import com.openforge.workbench.data.ChangeProposal
 import com.openforge.workbench.data.ChangeSetParser
 import com.openforge.workbench.data.ChatMessage
+import com.openforge.workbench.data.ChatStore
+import com.openforge.workbench.data.Conversation
 import com.openforge.workbench.data.ChatResult
 import com.openforge.workbench.data.DriveStore
 import com.openforge.workbench.data.ExpertModes
@@ -40,10 +42,71 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     private val github = GitHubClient()
     private val sql = SqlWorkbench(application)
 
+    // v1.2.0 — Claude-style persisted conversations. History lives in
+    // the app's private files (ChatStore) and is restored on launch.
+    private val chatStore = ChatStore(application)
+    var conversations by mutableStateOf<List<Conversation>>(emptyList())
+        private set
+    var currentConversationId by mutableStateOf<String?>(null)
+        private set
+
+    private fun saveCurrentConversation() {
+        val id = currentConversationId ?: return
+        val firstUser = messages.firstOrNull { it.role == "user" }?.content
+        val title = conversations.firstOrNull { it.id == id }?.title?.takeIf { it != "New chat" }
+            ?: firstUser?.trim()?.take(48)?.ifBlank { null } ?: "New chat"
+        conversations = conversations.map {
+            if (it.id == id) it.copy(title = title, updatedAt = System.currentTimeMillis(), messages = messages) else it
+        }
+        chatStore.save(conversations)
+    }
+
+    fun newChat() {
+        saveCurrentConversation()
+        val id = java.util.UUID.randomUUID().toString()
+        val convo = Conversation(id, "New chat", System.currentTimeMillis(), emptyList())
+        conversations = listOf(convo) + conversations
+        currentConversationId = id
+        messages = emptyList()
+        proposals = emptyList()
+        missionGoal = ""
+        status = "Ready. Add your OpenRouter key on Connect, then run a mission."
+    }
+
+    fun selectConversation(id: String) {
+        if (id == currentConversationId) return
+        saveCurrentConversation()
+        val convo = conversations.firstOrNull { it.id == id } ?: return
+        currentConversationId = id
+        messages = convo.messages
+        proposals = emptyList()
+        missionGoal = ""
+    }
+
+    fun deleteConversation(id: String) {
+        conversations = conversations.filterNot { it.id == id }
+        chatStore.save(conversations)
+        if (id == currentConversationId) {
+            currentConversationId = null
+            messages = emptyList()
+            proposals = emptyList()
+        }
+    }
+
     var messages by mutableStateOf<List<ChatMessage>>(emptyList())
         private set
     var proposals by mutableStateOf<List<ChangeProposal>>(emptyList())
         private set
+
+    init {
+        conversations = chatStore.load()
+        val latest = conversations.firstOrNull()
+        if (latest != null) {
+            currentConversationId = latest.id
+            messages = latest.messages
+        }
+        refreshFiles()
+    }
     var files by mutableStateOf<List<ProjectFile>>(emptyList())
         private set
     var status by mutableStateOf("Ready. Add your OpenRouter key on Connect, then run a mission.")
@@ -131,8 +194,9 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 when (kind) {
                     "openrouter" -> client.probeOpenRouterKey(settings.openRouterKey)
                     "nvidia" -> {
-                        val models = client.fetchModels(ProviderVault.NVIDIA_BASE_URL, settings.nvidiaKey).getOrNull()
-                            ?: return@withContext "NVIDIA probe FAILED: ${client.fetchModels(ProviderVault.NVIDIA_BASE_URL, settings.nvidiaKey).exceptionOrNull()?.message ?: "unknown"}"
+                        val result = client.fetchModels(ProviderVault.NVIDIA_BASE_URL, settings.nvidiaKey)
+                        val models = result.getOrNull()
+                            ?: return@withContext "NVIDIA probe FAILED: ${result.exceptionOrNull()?.message ?: "unknown"}"
                         val nemotron = models.firstOrNull { it.contains("nemotron", ignoreCase = true) } ?: models.firstOrNull()
                         if (nemotron == null) "NVIDIA probe: key lists 0 models."
                         else client.probe(ProviderVault.NVIDIA_BASE_URL, settings.nvidiaKey, nemotron)
@@ -224,6 +288,11 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         if (busy) return
+        if (currentConversationId == null) {
+            val id = java.util.UUID.randomUUID().toString()
+            conversations = listOf(Conversation(id, "New chat", System.currentTimeMillis(), emptyList())) + conversations
+            currentConversationId = id
+        }
         busy = true
         status = "Running mission…"
         val mode = ExpertModes.byId(currentMode)
@@ -302,6 +371,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 messages = messages + ChatMessage("user", goal)
                 status = "Mission failed: $extra"
             }
+            saveCurrentConversation()
             busy = false
         }
     }

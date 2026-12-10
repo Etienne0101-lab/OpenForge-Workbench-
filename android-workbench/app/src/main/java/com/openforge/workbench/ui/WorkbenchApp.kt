@@ -11,204 +11,124 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.openforge.workbench.data.ExpertModes
-import com.openforge.workbench.data.ModelPool
-import com.openforge.workbench.data.Scaffolds
+import kotlinx.coroutines.launch
 
+private enum class Screen { Chat, Files, Preview, Tools, Connect, Platform }
+
+/**
+ * v1.2.0 — Claude-like navigation. The 6-tab bottom bar (cramped on a
+ * phone, and the reason the Mission screen was buried under chrome) is
+ * gone. The chat is the home screen; everything else — Files, Preview,
+ * Tools, Platform, Connect — lives in the drawer, alongside the
+ * persisted conversation list with search and New Chat.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkbenchApp(viewModel: WorkbenchViewModel = viewModel()) {
-    var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Mission", "Files", "Preview", "Tools", "Connect", "Platform")
-    // Galaxy S24: 6.2" 1080x2340, ~360dp wide in portrait, ~780dp in
-    // landscape. Wide layouts only kick in at 600dp, so portrait stays
-    // single-column (thumb-reachable) and landscape gets two panes.
-    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    var screen by remember { mutableStateOf(Screen.Chat) }
+    var search by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val closeDrawer = { scope.launch { drawerState.close() } }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("OpenForge Workbench") }) },
-        bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        label = { Text(label) },
-                        icon = { Text(label.take(1)) },
+    val title = when (screen) {
+        Screen.Chat -> viewModel.conversations.firstOrNull { it.id == viewModel.currentConversationId }?.title?.takeIf { it != "New chat" } ?: "OpenForge"
+        Screen.Files -> "Files"
+        Screen.Preview -> "Preview"
+        Screen.Tools -> "Tools"
+        Screen.Connect -> "Connect"
+        Screen.Platform -> "Platform"
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("OpenForge", style = MaterialTheme.typography.titleLarge)
+                    Button(onClick = { viewModel.newChat(); screen = Screen.Chat; closeDrawer() }, modifier = Modifier.fillMaxWidth()) { Text("New chat") }
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text("Search chats") },
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    Text("Chats", style = MaterialTheme.typography.titleMedium)
+                    val filtered = viewModel.conversations.filter {
+                        search.isBlank() || it.title.contains(search, ignoreCase = true)
+                    }
+                    if (filtered.isEmpty()) Text("No chats yet.", style = MaterialTheme.typography.bodySmall)
+                    filtered.forEach { convo ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(
+                                onClick = { viewModel.selectConversation(convo.id); screen = Screen.Chat; closeDrawer() },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(convo.title, style = MaterialTheme.typography.bodyMedium) }
+                            TextButton(onClick = { viewModel.deleteConversation(convo.id) }) { Text("Delete") }
+                        }
+                    }
+                    Text("Workbench", style = MaterialTheme.typography.titleMedium)
+                    listOf(
+                        Screen.Files to "Files", Screen.Preview to "Preview", Screen.Tools to "Tools",
+                        Screen.Platform to "Platform", Screen.Connect to "Connect",
+                    ).forEach { (target, label) ->
+                        TextButton(onClick = { screen = target; closeDrawer() }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    }
                 }
             }
         },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (tab) {
-                0 -> MissionScreen(viewModel, isWide)
-                1 -> FilesScreen(viewModel, isWide)
-                2 -> PreviewScreen(viewModel)
-                3 -> ToolsScreen(viewModel)
-                4 -> ConnectScreen(viewModel)
-                5 -> PlatformScreen(viewModel, onGoToMission = { tab = 0 })
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = { TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("Menu") } },
+                    actions = {
+                        if (screen == Screen.Chat) {
+                            TextButton(onClick = { viewModel.newChat() }) { Text("New") }
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                when (screen) {
+                    Screen.Chat -> ChatScreen(viewModel, onOpenFiles = { screen = Screen.Files })
+                    Screen.Files -> FilesScreen(viewModel)
+                    Screen.Preview -> PreviewScreen(viewModel)
+                    Screen.Tools -> ToolsScreen(viewModel)
+                    Screen.Connect -> ConnectScreen(viewModel)
+                    Screen.Platform -> PlatformScreen(viewModel, onGoToMission = { screen = Screen.Chat })
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MissionScreen(viewModel: WorkbenchViewModel, isWide: Boolean) {
-    var modeExpanded by remember { mutableStateOf(false) }
-    var modelExpanded by remember { mutableStateOf(false) }
-    val mode = ExpertModes.byId(viewModel.currentMode)
-
-    @Composable
-    fun Composer() {
-        Text("Mission", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Describe what to build. The model proposes files; nothing is written until you accept a proposal. " +
-                "Provider: ${viewModel.currentProvider} (NVIDIA default in the parent repo wins only when an NVIDIA key is saved; otherwise OpenRouter MiniMax M3.1 Flash). " +
-                "Gemma models are excluded from this app.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedTextField(
-            value = viewModel.missionGoal,
-            onValueChange = { viewModel.missionGoal = it },
-            label = { Text("Mission goal") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 3,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                ExposedDropdownMenuBox(expanded = modeExpanded, onExpandedChange = { modeExpanded = !modeExpanded }) {
-                    OutlinedTextField(
-                        value = mode.name,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Expert mode") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modeExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(expanded = modeExpanded, onDismissRequest = { modeExpanded = false }) {
-                        ExpertModes.ALL.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m.name) },
-                                onClick = { viewModel.selectMode(m.id); modeExpanded = false },
-                            )
-                        }
-                    }
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                ExposedDropdownMenuBox(expanded = modelExpanded, onExpandedChange = { modelExpanded = !modelExpanded }) {
-                    OutlinedTextField(
-                        value = viewModel.currentModel.substringAfter("/").substringBefore(":"),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Model") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(expanded = modelExpanded, onDismissRequest = { modelExpanded = false }) {
-                        ModelPool.allowed().forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m) },
-                                onClick = { viewModel.selectModel(m); modelExpanded = false },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Button(
-            onClick = { viewModel.runMission(viewModel.missionGoal) },
-            enabled = !viewModel.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (viewModel.busy) "Running…" else "Start mission") }
-        if (viewModel.busy) CircularProgressIndicator()
-        Text(viewModel.status, style = MaterialTheme.typography.bodyMedium)
-        Text(viewModel.quotaText(), style = MaterialTheme.typography.bodySmall)
-    }
-
-    @Composable
-    fun Results() {
-        Text("Starter scaffolds", style = MaterialTheme.typography.titleMedium)
-        Scaffolds.ALL.forEach { scaffold ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(scaffold.name, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { viewModel.applyScaffold(scaffold.id) }) { Text("Create") }
-                }
-            }
-        }
-        viewModel.proposals.forEach { proposal ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Proposal: ${proposal.path} [${proposal.status}]", style = MaterialTheme.typography.titleMedium)
-                    Text(proposal.content.take(600), style = MaterialTheme.typography.bodySmall)
-                    if (proposal.status == "pending") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { viewModel.acceptProposal(proposal) }) { Text("Accept") }
-                            TextButton(onClick = { viewModel.rejectProposal(proposal) }) { Text("Reject") }
-                        }
-                    }
-                }
-            }
-        }
-        viewModel.messages.forEach { message ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(message.role, style = MaterialTheme.typography.labelMedium)
-                    Text(message.content.take(1200), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-
-    if (isWide) {
-        // S24 landscape / wide: composer left, results right, each scrolling.
-        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { Composer() }
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { Results() }
-        }
-    } else {
-        // S24 portrait (~360dp): one thumb-reachable column, one scroll.
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Composer()
-            Results()
-        }
-    }
-}
-
-@Composable
-private fun FilesScreen(viewModel: WorkbenchViewModel, isWide: Boolean) {
+private fun FilesScreen(viewModel: WorkbenchViewModel) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     var selectedPath by remember { mutableStateOf<String?>(null) }
     var editorText by remember { mutableStateOf("") }
@@ -267,7 +187,7 @@ private fun PreviewScreen(viewModel: WorkbenchViewModel) {
         style = MaterialTheme.typography.bodyMedium,
     )
     if (html.isBlank()) {
-        Text("No index.html in this project yet. Create the Web starter scaffold on the Mission tab, or ask the model to build one.")
+        Text("No index.html in this project yet. Create the Web starter scaffold from the chat, or ask the model to build one.")
     } else {
         AndroidView(
             factory = { ctx ->

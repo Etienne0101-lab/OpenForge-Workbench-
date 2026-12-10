@@ -4,6 +4,43 @@ A native Kotlin + Jetpack Compose port of the OpenForge Workbench's
 operational core, in `app/` under this directory. Package:
 `com.openforge.workbench`, minSdk 24, targetSdk 34.
 
+## v1.2.0 — Claude-like streamlined chat + full-function check (2026-12-09)
+
+The 6-tab bottom bar is gone. The chat is the home screen, in Claude's
+shape: a warm paper background with one terracotta accent, a "How can I
+help?" empty state with suggestion chips, plain assistant replies with
+a small "OpenForge · model" label, user messages in a bubble on the
+right, and file proposals as artifact cards (Accept / Reject — nothing
+is written until you accept). Mode and model pickers are one quiet row
+above the composer, which now has an attach button (picks a text file
+and pastes it into the mission as context). Files, Preview, Tools,
+Platform and Connect live in the drawer, alongside the conversation
+list — chats are persisted on-device (`conversations.json`, private
+files, never sent anywhere), with search, New Chat and delete.
+
+Everything from v1.0.0/v1.1.0 is still there: 9 expert modes, priority
+router (MiniMax default, Nemotron #2, Gemma/Lyria hard-excluded),
+NVIDIA default provider with OpenRouter fallback, generic API-key
+vault, key probe, organism/scheduler fetch, swarm missions, quota
+ledger, gateway namespaces, SQLite workbench, API tester, GitHub
+file push, KeyStore-encrypted BYOK keys, SAF folder export (Drive
+appears in the picker as a DocumentsProvider).
+
+Verification done for this release: 21 JVM logic tests passed
+(router ordering + 429 cooldown, Gemma/Lyria exclusion, vault
+https/query/fragment gate, change-set parser incl. `..` rejection),
+full daemon-free build (aapt2 + kotlinc 2.0.20 + d8, multidex) with
+`apksigner verify` passing. Parent main was checked the same day:
+since Oct 24 it is only scheduler state updates, so no new parent
+feature was left unported. One bug fixed along the way: the NVIDIA
+key probe no longer calls `/models` twice on failure.
+
+CI build: `android-workbench/ci/openforge-android-workbench.yml` —
+copy it to `.github/workflows/openforge-android.yml` (the GitHub App
+cannot write `.github/workflows/` itself). It builds a debug APK on
+every push to this branch and a signed release APK + AAB when the
+`SIGNING_*` secrets exist. JDK 17 here (native Kotlin, not Capacitor).
+
 ## v1.1.0 — parent-repo ports + Galaxy S24 (2026-10-24)
 
 Parent-repo changes ported since v1.0.0 (branch point: main `ede5c2f7`):
