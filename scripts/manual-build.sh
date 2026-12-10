@@ -35,7 +35,7 @@ echo "== aapt2 link =="
   -I "$ANDROID_JAR" \
   --manifest "$APP/src/main/AndroidManifest.xml" \
   --java "$OUT/gen" \
-  --version-code 3 --version-name "1.2.0" \
+  --version-code 4 --version-name "1.2.1" \
   --min-sdk-version 24 --target-sdk-version 34 \
   --auto-add-overlay \
   "$OUT/res.zip"
@@ -70,13 +70,19 @@ cd "$ROOT"
 
 echo "== zipalign + sign =="
 "$ZIPALIGN" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+# v1.2.1 fix: sign with ALL schemes explicitly. apksigner's default
+# skips v1 (JAR) signing when minSdk >= 24, so the v1.2.0 APK was
+# v2+v3 only — the one structural difference from a normal Gradle
+# build, and the S24 package installer refused it with "App not
+# installed" after the scan passed. v1+v2+v3 matches Gradle output.
 "$APKSIGNER" sign --ks "$MANUAL/debug.keystore" \
   --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey \
-  --out "$OUT/openforge-workbench-1.2.0.apk" "$OUT/aligned.apk"
-"$APKSIGNER" verify "$OUT/openforge-workbench-1.2.0.apk"
-"$SDK/build-tools/34.0.0/aapt2" dump badging "$OUT/openforge-workbench-1.2.0.apk"
-echo "APK: $OUT/openforge-workbench-1.2.0.apk"
-ls -lh "$OUT/openforge-workbench-1.2.0.apk"
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --out "$OUT/openforge-workbench-1.2.1.apk" "$OUT/aligned.apk"
+"$APKSIGNER" verify "$OUT/openforge-workbench-1.2.1.apk"
+"$SDK/build-tools/34.0.0/aapt2" dump badging "$OUT/openforge-workbench-1.2.1.apk"
+echo "APK: $OUT/openforge-workbench-1.2.1.apk"
+ls -lh "$OUT/openforge-workbench-1.2.1.apk"
 echo "Note: this sandbox build is signed with the local debug keystore for direct S24 sideload."
 echo "For Google Play, build via CI (openforge-android.yml) with the SIGNING_* repo secrets."

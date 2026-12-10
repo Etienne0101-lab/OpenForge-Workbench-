@@ -4,6 +4,26 @@ A native Kotlin + Jetpack Compose port of the OpenForge Workbench's
 operational core, in `app/` under this directory. Package:
 `com.openforge.workbench`, minSdk 24, targetSdk 34.
 
+## v1.2.1 — S24 install fix attempt (2026-12-09)
+
+v1.2.0 would not install on the Galaxy S24: it passed the security
+scan, then the installer said "App not installed". Investigation
+ruled out the usual suspects — the download was complete (6,714,117
+bytes on the phone, exactly the file's size), the zip/dex/manifest
+are all valid, the signing certificate is identical across v1.0.0,
+v1.1.0 and v1.2.0, and the APK already carries v1 (JAR, confirmed by
+`jarsigner -verify`) + v2 + v3 signatures. The manual build script
+now passes all three signing schemes explicitly (it already did so
+in effect; the rebuilt APK is the same size, so signing was not the
+difference). If v1.2.1 still refuses, the two remaining causes are
+(1) an existing copy of `com.openforge.workbench` on the phone from
+another build/key — uninstall it first, including any copy in Secure
+Folder or a work profile — or (2) a quirk of the manual
+aapt2/kotlinc/d8 packaging. For (2), the real fix is a standard
+Gradle build: copy `android-workbench/ci/openforge-android-workbench.yml`
+to `.github/workflows/openforge-android.yml` and let CI build the APK
+the same way the other apps that install fine were built.
+
 ## v1.2.0 — Claude-like streamlined chat + full-function check (2026-12-09)
 
 The 6-tab bottom bar is gone. The chat is the home screen, in Claude's
