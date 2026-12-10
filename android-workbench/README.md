@@ -6,6 +6,10 @@ operational core, in `app/` under this directory. Package:
 
 ## v1.2.1 — S24 install fix attempt (2026-12-09)
 
+CI: the standard Gradle build now runs in GitHub Actions
+(`.github/workflows/openforge-android.yml`, added as the repo owner)
+on every push to this branch touching `android-workbench/`.
+
 v1.2.0 would not install on the Galaxy S24: it passed the security
 scan, then the installer said "App not installed". Investigation
 ruled out the usual suspects — the download was complete (6,714,117
