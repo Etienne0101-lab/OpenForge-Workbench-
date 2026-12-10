@@ -53,7 +53,9 @@ dependencies {
 // Env-driven release signing for CI (GitHub Actions). The guard keeps
 // local builds working: without SIGNING_KEY_STORE_PATH set, this block
 // is inert and the project's own signing setup applies.
-if (System.getenv("SIGNING_KEY_STORE_PATH") != null) {
+// v1.2.1: blank counts as unset — CI exports the secret as an env var,
+// which is an empty string (not null) when the secret does not exist.
+if (System.getenv("SIGNING_KEY_STORE_PATH")?.isNotBlank() == true) {
     android {
         signingConfigs {
             create("release") {
