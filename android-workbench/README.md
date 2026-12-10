@@ -10,7 +10,9 @@ CI: the standard Gradle build now runs in GitHub Actions
 (`.github/workflows/openforge-android.yml`, added as the repo owner)
 on every push to this branch touching `android-workbench/`.
 Run #2 failed on workflow validation (`secrets` in an `if:`); fixed
-by gating the release step on a job env var instead.
+by gating the release step on a job env var instead. Run #4 failed
+on Maven Central 429s; fixed with Google's mirror first, Gradle
+caching, and build retries.
 
 v1.2.0 would not install on the Galaxy S24: it passed the security
 scan, then the installer said "App not installed". Investigation
