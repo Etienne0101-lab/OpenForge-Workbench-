@@ -18,6 +18,14 @@ caching, and build retries. Run #6 (commit 3c63483) SUCCEEDED in
 generates its own debug keystore, so the Gradle APK's signing key
 differs from the manual builds' key — uninstall any existing
 com.openforge.workbench before installing the Gradle build.
+v1.2.2 (versionCode 5): crash fix — chat messages and file
+proposals are now keyed uniquely (duplicate keys crashed the app
+when the same text was sent twice or a model proposed one file
+twice); Preview file reads can no longer throw; attach reads at
+most ~9 KB. A pinned debug keystore (debug.keystore.b64, restored
+by CI) now signs every Gradle build, so future updates install
+over each other — but v1.2.2 still needs one uninstall first,
+because v1.2.1-gradle was signed with the old random runner key.
 
 v1.2.0 would not install on the Galaxy S24: it passed the security
 scan, then the installer said "App not installed". Investigation

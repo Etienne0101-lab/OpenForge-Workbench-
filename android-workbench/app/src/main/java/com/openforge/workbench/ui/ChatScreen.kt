@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,7 +51,12 @@ fun ChatScreen(viewModel: WorkbenchViewModel, onOpenFiles: () -> Unit, modifier:
     val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         try {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            // Read at most ~9 KB: the snippet is capped at 8,000 chars,
+            // and reading a whole file into memory first could OOM on a
+            // large file (v1.2.2 hardening).
+            val buf = CharArray(9000)
+            val read = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.read(buf) } ?: -1
+            val text = if (read > 0) String(buf, 0, read) else ""
             val name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
             val snippet = text.take(8000)
             viewModel.missionGoal = (viewModel.missionGoal + "\n\nAttached file $name:\n$snippet").trim()
@@ -87,7 +92,11 @@ fun ChatScreen(viewModel: WorkbenchViewModel, onOpenFiles: () -> Unit, modifier:
             }
         } else {
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(viewModel.messages, key = { it.role + it.content.hashCode() }) { message ->
+                // v1.2.2 — keys must be unique per item, not per content:
+                // two identical messages (same text sent twice) or two
+                // proposals for the same file crashed the app with a
+                // duplicate-key exception. The index makes every key unique.
+                itemsIndexed(viewModel.messages, key = { index, it -> "$index-${it.role}-${it.content.hashCode()}" }) { _, message ->
                     if (message.role == "user") {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Card {
@@ -105,7 +114,7 @@ fun ChatScreen(viewModel: WorkbenchViewModel, onOpenFiles: () -> Unit, modifier:
                         }
                     }
                 }
-                items(viewModel.proposals, key = { it.path }) { proposal ->
+                itemsIndexed(viewModel.proposals, key = { index, it -> "$index-${it.path}" }) { _, proposal ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Artifact — ${proposal.path} [${proposal.status}]", style = MaterialTheme.typography.titleMedium)

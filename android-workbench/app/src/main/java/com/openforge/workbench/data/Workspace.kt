@@ -31,7 +31,14 @@ class Workspace(private val context: Context, private val settings: SettingsStor
 
     fun readFile(relativePath: String): String {
         val file = resolve(relativePath) ?: return ""
-        return if (file.isFile) file.readText() else ""
+        // v1.2.2 — an unreadable file must read as empty, never throw:
+        // Preview calls this during composition, where a throw crashes
+        // the whole screen.
+        return try {
+            if (file.isFile) file.readText() else ""
+        } catch (e: Exception) {
+            ""
+        }
     }
 
     fun writeFile(relativePath: String, content: String): Boolean {

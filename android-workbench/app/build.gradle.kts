@@ -12,8 +12,24 @@ android {
         applicationId = "com.openforge.workbench"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
+    }
+
+    // v1.2.2 — pinned debug keystore: every CI run is a fresh runner,
+    // and a fresh runner generates a fresh random debug key, so each
+    // Gradle build was signed with a different key and could never
+    // install over the previous one (and every uninstall wipes the
+    // app's chats and settings). The keystore lives in the repo as
+    // debug.keystore.b64 (a debug key is not a secret) and CI decodes
+    // it before building, so all Gradle builds share one signing key.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
