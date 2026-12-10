@@ -1,4 +1,4 @@
-# OpenForge Workbench — Android CI build (v1.2.1).
+# OpenForge Workbench — Android CI build (v1.2.2).
 #
 # How to install: copy this file to .github/workflows/openforge-android.yml
 # in Etienne0101-lab/OpenForge-Workbench- (the Muse GitHub App cannot write
@@ -69,6 +69,13 @@ jobs:
           curl -sSL -o gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q gradle.zip
           echo "$PWD/gradle-8.7/bin" >> "$GITHUB_PATH"
+
+      - name: Restore pinned debug keystore (v1.2.2)
+        # The debug signing key lives in the repo as base64 text so all
+        # CI builds share one key (a debug key is not a secret). Without
+        # it, each fresh runner generates a random debug key and no
+        # Gradle build can install over the previous one.
+        run: base64 -d debug.keystore.b64 > debug.keystore
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
